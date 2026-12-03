@@ -1,0 +1,5 @@
+[
+  { "id": "H-1042", "patron": "M. Okafor", "email": "m.okafor@example.org", "title": "The Overstory", "expiry": "2026-12-04", "notified": false },
+  { "id": "H-1043", "patron": "J. Lindqvist", "email": "j.lindqvist@example.org", "title": "Project Hail Mary", "expiry": "2026-12-02", "notified": false },
+  { "id": "H-1044", "patron": "R. Castellanos", "email": "r.castellanos@example.org", "title": "Piranesi", "expiry": "2026-11-28", "notified": true }
+]
