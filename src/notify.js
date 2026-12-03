@@ -2,7 +2,7 @@
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function daysLeft(hold, today = new Date()) {
-  const end = new Date(`${hold.expiry}T00:00:00`);
+  const end = new Date(hold.expiry + 'T00:00:00'); // calendar date
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   return Math.round((end - start) / DAY_MS);
 }
