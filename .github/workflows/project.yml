@@ -1,0 +1,53 @@
+name: Project
+
+on:
+  issues:
+    types: [opened, reopened]
+  pull_request:
+    types: [opened, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  add-to-board:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+      OWNER: ${{ github.repository_owner }}
+      CONTENT: ${{ github.event.issue.node_id || github.event.pull_request.node_id }}
+      IS_PR: ${{ github.event_name == 'pull_request' }}
+    steps:
+      - name: Find the project and its Status field
+        id: project
+        run: |
+          gh api graphql -f query='
+            query($owner: String!) {
+              user(login: $owner) {
+                projectV2(number: 1) {
+                  id
+                  field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } }
+                }
+              }
+            }' -f owner="$OWNER" > project.json
+          echo "id=$(jq -r '.data.user.projectV2.id' project.json)" >> "$GITHUB_OUTPUT"
+          echo "status_field=$(jq -r '.data.user.projectV2.field.id' project.json)" >> "$GITHUB_OUTPUT"
+          echo "todo=$(jq -r '.data.user.projectV2.field.options[] | select(.name=="Todo") | .id' project.json)" >> "$GITHUB_OUTPUT"
+          echo "in_progress=$(jq -r '.data.user.projectV2.field.options[] | select(.name=="In Progress") | .id' project.json)" >> "$GITHUB_OUTPUT"
+      - name: Add the item to the board
+        id: item
+        run: |
+          ITEM=$(gh api graphql -f query='
+            mutation($project: ID!, $content: ID!) {
+              addProjectV2ItemById(input: {projectId: $project, contentId: $content}) { item { id } }
+            }' -f project="${{ steps.project.outputs.id }}" -f content="$CONTENT" --jq '.data.addProjectV2ItemById.item.id')
+          echo "item=$ITEM" >> "$GITHUB_OUTPUT"
+          echo "Added $ITEM"
+      - name: Set the status
+        run: |
+          STATUS="$TODO"; if [ "$IS_PR" = "true" ]; then STATUS="$IN_PROGRESS"; fi
+          gh api graphql -f query='
+            mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
+              updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field, singleSelectOptionId: $option}) { projectV2Item { id } }
+            }' -f project="${{ steps.project.outputs.id }}" -f item="${{ steps.item.outputs.item }}" -f field="${{ steps.project.outputs.status_field }}" -f option="$STATUS"
+          echo "Status set ($IS_PR)"
