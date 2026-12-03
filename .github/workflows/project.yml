@@ -2,7 +2,7 @@ name: Project
 
 on:
   issues:
-    types: [opened, reopened]
+    types: [opened, reopened, labeled]
   pull_request:
     types: [opened, reopened]
 
@@ -54,3 +54,19 @@ jobs:
               updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field, value: {singleSelectOptionId: $option}}) { projectV2Item { id } }
             }' -f project="${{ steps.project.outputs.id }}" -f item="${{ steps.item.outputs.item }}" -f field="${{ steps.project.outputs.status_field }}" -f option="$STATUS"
           echo "Status set ($IS_PR)"
+      - name: Set priority from the urgent label
+        if: contains(github.event.issue.labels.*.name, 'urgent')
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+        run: |
+          PRIORITY_FIELD=$(gh api graphql -f query='query($owner: String!) { user(login: $owner) { projectV2(number: 1) { field(name: "Priority") { ... on ProjectV2SingleSelectField { id options { id name } } } } } }' -f owner="$OWNER" --jq '.data.user.projectV2.field')
+          FIELD=$(echo "$PRIORITY_FIELD" | jq -r '.id')
+          HIGH=$(echo "$PRIORITY_FIELD" | jq -r '.options[] | select(.name=="High") | .id')
+          gh api graphql -f query='mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) { updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field, value: {singleSelectOptionId: $option}}) { projectV2Item { id } } }' -f project="${{ steps.project.outputs.id }}" -f item="${{ steps.item.outputs.item }}" -f field="$FIELD" -f option="$HIGH"
+          echo "Priority set to High"
+      - name: Comment with the board link
+        if: github.event_name == 'issues'
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: gh issue comment "$NUMBER" --body "Tracked on the [Practice Board](https://github.com/users/scraping83-lab/projects/1)."
