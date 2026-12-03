@@ -2,8 +2,9 @@
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function daysLeft(hold, today = new Date()) {
-  const expiry = new Date(`${hold.expiry}T23:59:59`);
-  return Math.ceil((expiry - today) / DAY_MS);
+  const end = new Date(`${hold.expiry}T00:00:00`);
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  return Math.round((end - start) / DAY_MS);
 }
 
 export function formatMessage(hold, branch = "Central") {
