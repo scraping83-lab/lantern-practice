@@ -1,0 +1,43 @@
+name: Done
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: read
+
+jobs:
+  mark-done:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+      OWNER: ${{ github.repository_owner }}
+      REPO: ${{ github.event.repository.name }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Find the board item for the merged pull request
+        id: find
+        run: |
+          gh api graphql -f query='
+            query($owner: String!, $repo: String!, $number: Int!) {
+              repository(owner: $owner, name: $repo) {
+                pullRequest(number: $number) {
+                  projectItems(first: 5) {
+                    nodes { id project { id field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } } } }
+                  }
+                }
+              }
+            }' -f owner="$OWNER" -f repo="$REPO" -f number="$PR" > items.json
+          echo "project=$(jq -r '.data.repository.pullRequest.projectItems.nodes[0].project.id' items.json)" >> "$GITHUB_OUTPUT"
+          echo "item=$(jq -r '.data.repository.pullRequest.projectItems.nodes[0].id' items.json)" >> "$GITHUB_OUTPUT"
+          echo "field=$(jq -r '.data.repository.pullRequest.projectItems.nodes[0].project.field.id' items.json)" >> "$GITHUB_OUTPUT"
+          echo "done=$(jq -r '.data.repository.pullRequest.projectItems.nodes[0].project.field.options[] | select(.name=="Done") | .id' items.json)" >> "$GITHUB_OUTPUT"
+      - name: Move the item to Done
+        run: |
+          gh api graphql -f query='
+            mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
+              updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field, value: {singleSelectOptionId: $option}}) { projectV2Item { id } }
+            }' -f project="${{ steps.find.outputs.project }}" -f item="${{ steps.find.outputs.item }}" -f field="${{ steps.find.outputs.field }}" -f option="${{ steps.find.outputs.done }}"
+          echo "Pull request #$PR moved to Done"
