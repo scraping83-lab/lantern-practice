@@ -8,6 +8,7 @@ export function daysLeft(hold, today = new Date()) {
 }
 
 export function formatMessage(hold, branch = "Central") {
+  // the branch is part of every pickup message
   return `Hi ${hold.patron}, "${hold.title}" is waiting for you at the ${branch} branch. Please pick it up by ${hold.expiry}.`;
 }
 
